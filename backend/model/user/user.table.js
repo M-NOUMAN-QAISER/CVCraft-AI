@@ -1,4 +1,3 @@
-// models/User.js
 import mongoose from 'mongoose'
 
 const userSchema = new mongoose.Schema(
@@ -23,9 +22,28 @@ const userSchema = new mongoose.Schema(
       trim: true
     },
 
+    // Optional — not set for Google OAuth users
     passwordHash: {
       type: String,
-      required: true
+      default: null
+    },
+
+    // Google OAuth fields
+    googleId: {
+      type: String,
+      default: null
+    },
+
+    avatar: {
+      type: String,
+      default: null
+    },
+
+    // How the user signed up
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local'
     },
 
     role: {

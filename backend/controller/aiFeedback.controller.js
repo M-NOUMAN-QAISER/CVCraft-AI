@@ -40,7 +40,6 @@ const getAIFeedback = async (req, res) => {
         'Return ONLY a valid JSON object — no markdown, no backticks.'
     })
 
-    // Send PDF directly to Gemini as inline data — no text extraction needed
     const pdfBase64 = req.file.buffer.toString('base64')
 
     const prompt = `Analyze the resume in the attached PDF and return a JSON object with EXACTLY this schema:
@@ -87,19 +86,19 @@ Scoring: content=40%, structure=30%, ats=30% for overall. Provide exactly 5 sugg
     try {
       const result = await Promise.race([
         model.generateContent([
-          {
-            inlineData: {
-              mimeType: 'application/pdf',
-              data: pdfBase64
-            }
-          },
+          { inlineData: { mimeType: 'application/pdf', data: pdfBase64 } },
           { text: prompt }
         ]),
         timeoutPromise
       ])
       aiResult = extractJson(result.response.text())
     } catch (err) {
-      return res.status(502).json({ success: false, message: 'AI analysis failed. Please try again.', error: err.message })
+      // Log full error server-side, return safe message to client
+      console.error('[AI Feedback Error]', err.message)
+      return res.status(502).json({
+        success: false,
+        message: 'AI analysis failed. Please try again.'
+      })
     }
 
     for (const key of ['content', 'structure', 'ats', 'overall']) {
@@ -108,11 +107,12 @@ Scoring: content=40%, structure=30%, ats=30% for overall. Provide exactly 5 sugg
       }
     }
 
-    let savedFeedback = null
+    // Persist to MongoDB if resumeId provided
     try {
       if (req.body.resumeId) {
-        savedFeedback = await AIFeedback.create({
+        await AIFeedback.create({
           resumeId: req.body.resumeId,
+          userId: req.user.id,
           contentScore: aiResult.scores.content,
           structureScore: aiResult.scores.structure,
           atsScore: aiResult.scores.ats,
@@ -120,16 +120,23 @@ Scoring: content=40%, structure=30%, ats=30% for overall. Provide exactly 5 sugg
           suggestions: (aiResult.suggestions || []).map(s => s.suggestion)
         })
       }
-    } catch (_) {}
+    } catch (err) {
+      console.error('[AIFeedback Save Error]', err.message)
+      // Non-fatal — still return the analysis
+    }
 
     return res.status(200).json({
       success: true,
       meta: { filename: req.file.originalname },
-      feedback: aiResult,
-      ...(savedFeedback && { savedId: savedFeedback._id })
+      feedback: aiResult
     })
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Server error.', error: error.message })
+    // Log full error server-side only
+    console.error('[getAIFeedback Error]', error.message)
+    return res.status(500).json({
+      success: false,
+      message: 'An unexpected error occurred. Please try again.'
+    })
   }
 }
 

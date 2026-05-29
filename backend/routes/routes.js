@@ -1,6 +1,7 @@
 import express from 'express'
 import { userRoute } from './user/userRoute.js'
 import { aiFeedbackRoute } from './ai/aiFeedbackRoute.js'
+import { googleAuthRoute } from './auth/googleAuthRoute.js'
 import { initDatabase } from '../model/registerTables.js'
 
 const routePaths = [
@@ -13,6 +14,11 @@ const routePaths = [
     routepath: '/ai',
     router: aiFeedbackRoute,
     middlewares: []
+  },
+  {
+    routepath: '/auth',
+    router: googleAuthRoute,
+    middlewares: []
   }
 ]
 
@@ -21,12 +27,10 @@ async function startServer (app) {
     const port = process.env.PORT || 3000
     await initDatabase()
 
-    // Required: parse incoming JSON request bodies
     app.use(express.json())
 
     for (const routes of routePaths) {
       const router = routes.router(routes.middlewares)
-
       if (router) {
         app.use(routes.routepath, router)
       }

@@ -1,11 +1,11 @@
 import { Router } from 'express'
 import multer from 'multer'
+import { authenticate } from '../../middleware/authenticate.js'
 import { getAIFeedback } from '../../controller/aiFeedback.controller.js'
 
-// Store uploaded PDF in memory (no disk writes)
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1 }, // 10MB max
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => {
     if (file.mimetype === 'application/pdf') {
       cb(null, true)
@@ -22,8 +22,8 @@ function aiFeedbackRoute (middlewares = []) {
     route.use(...middlewares)
   }
 
-  // POST /ai/feedback — analyze uploaded resume PDF (no auth required for now)
-  route.post('/feedback', (req, res, next) => {
+  // POST /ai/feedback — protected: user must be logged in
+  route.post('/feedback', authenticate, (req, res, next) => {
     upload(req, res, (err) => {
       if (err instanceof multer.MulterError) {
         return res.status(400).json({
