@@ -8,25 +8,14 @@ const userSignUp = async (req, res) => {
   try {
     const { firstName, lastName, email, password } = req.body
 
-    // check if user already exists
     const existingUser = await User.findOne({ email })
-
     if (existingUser) {
-      return res.status(400).json({
-        message: 'User already exists'
-      })
+      return res.status(400).json({ message: 'User already exists' })
     }
 
-    // hash password
     const passwordHash = await bcrypt.hash(password, 10)
 
-    // create user
-    const newUser = await User.create({
-      firstName,
-      lastName,
-      email,
-      passwordHash
-    })
+    const newUser = await User.create({ firstName, lastName, email, passwordHash })
 
     return res.status(201).json({
       message: 'User created successfully',
@@ -38,10 +27,8 @@ const userSignUp = async (req, res) => {
       }
     })
   } catch (error) {
-    return res.status(500).json({
-      message: 'Server error',
-      error: error.message
-    })
+    console.error('[userSignUp Error]', error.message)
+    return res.status(500).json({ message: 'Server error. Please try again.' })
   }
 }
 
@@ -50,27 +37,16 @@ const userLogin = async (req, res) => {
   try {
     const { email, password } = req.body
 
-    // Find user by email
     const user = await User.findOne({ email })
-
     if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid email or password.'
-      })
+      return res.status(401).json({ success: false, message: 'Invalid email or password.' })
     }
 
-    // Compare submitted password against stored bcrypt hash
     const isMatch = await bcrypt.compare(password, user.passwordHash)
-
     if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid email or password.'
-      })
+      return res.status(401).json({ success: false, message: 'Invalid email or password.' })
     }
 
-    // Sign JWT — payload carries id, email, role; expires in 1 day
     const token = jwt.sign(
       { id: user._id, email: user.email, role: user.role },
       process.env.JWT_SECRET,
@@ -90,11 +66,8 @@ const userLogin = async (req, res) => {
       }
     })
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: 'Server error.',
-      error: error.message
-    })
+    console.error('[userLogin Error]', error.message)
+    return res.status(500).json({ success: false, message: 'Server error. Please try again.' })
   }
 }
 
@@ -104,15 +77,12 @@ const userLogout = async (req, res) => {
     const authHeader = req.headers['authorization']
     const token = authHeader.split(' ')[1]
 
-    // Decode to get natural expiry (token already verified in authenticate middleware)
     const decoded = jwt.decode(token)
 
-    // Blacklist the token until it naturally expires
-    // Any future request with this token will be rejected by authenticate middleware
     await AuthToken.create({
       userId: req.user.id,
       token,
-      expiresAt: new Date(decoded.exp * 1000) // convert JWT exp (seconds) to Date
+      expiresAt: new Date(decoded.exp * 1000)
     })
 
     return res.status(200).json({
@@ -121,11 +91,8 @@ const userLogout = async (req, res) => {
       redirectTo: '/'
     })
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: 'Server error during logout.',
-      error: error.message
-    })
+    console.error('[userLogout Error]', error.message)
+    return res.status(500).json({ success: false, message: 'Server error. Please try again.' })
   }
 }
 

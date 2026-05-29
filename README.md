@@ -1,9 +1,10 @@
 # CVCraft AI — CV Builder with AI Review
 
-A full-stack CV builder web application with AI-powered resume feedback using **Gemini 2.5 Flash**. Users can register, log in, and receive detailed AI analysis of their resume across content, structure, and ATS compatibility.
+A full-stack CV builder web application with AI-powered resume feedback using **Gemini 2.5 Flash**. Users can register, log in (email or Google), and receive detailed AI analysis of their resume across content, structure, and ATS compatibility.
 
 > **SIT725 — Deakin University**
 > **Developer:** Muhammad Nouman Qaiser
+> **Repository:** [github.com/M-NOUMAN-QAISER/CVCraft-AI](https://github.com/M-NOUMAN-QAISER/CVCraft-AI)
 
 ---
 
@@ -24,7 +25,8 @@ A full-stack CV builder web application with AI-powered resume feedback using **
 ## Features
 
 - **User Registration** — Create an account with name, email and password (bcrypt hashed)
-- **User Login** — Sign in and receive a JWT token (1-day expiry)
+- **User Login** — Sign in with email/password and receive a JWT token (1-day expiry)
+- **Google OAuth** — Sign in with Google — account created automatically on first login
 - **User Logout** — Invalidates the JWT by blacklisting it in MongoDB
 - **AI CV Review** — Upload a resume PDF and get instant AI feedback powered by Gemini 2.5 Flash
   - Content Score (0–100)
@@ -35,6 +37,7 @@ A full-stack CV builder web application with AI-powered resume feedback using **
   - 5 prioritised actionable suggestions
   - Keyword analysis (found vs missing)
   - Section presence checklist
+- **Security** — JWT authentication, rate limiting, CORS origin restriction, no internal errors exposed to client
 
 ---
 
@@ -46,9 +49,10 @@ A full-stack CV builder web application with AI-powered resume feedback using **
 | Backend | Node.js, Express.js (ESM) |
 | Database | MongoDB + Mongoose |
 | AI | Google Gemini 2.5 Flash |
-| Auth | JWT + bcrypt |
+| Auth | JWT + bcrypt + Google OAuth 2.0 (Passport.js) |
 | Validation | Joi |
 | File Upload | Multer (memory storage) |
+| Security | express-rate-limit, CORS |
 
 ---
 
@@ -57,31 +61,33 @@ A full-stack CV builder web application with AI-powered resume feedback using **
 ```
 CVCraft-AI/
 ├── backend/
-│   ├── app.js                              ← Express entry point + CORS
+│   ├── app.js                              ← Express entry point, CORS, rate limiting, Passport
 │   ├── .env                                ← Environment variables (not committed)
 │   ├── .env.example                        ← Environment variable template
 │   ├── package.json
 │   ├── controller/
 │   │   ├── user.controller.js              ← Register, login, logout
+│   │   ├── googleAuth.controller.js        ← Google OAuth callback handler
 │   │   └── aiFeedback.controller.js        ← AI resume analysis (Gemini 2.5 Flash)
 │   ├── middleware/
-│   │   ├── authenticate.js                 ← JWT verification
-│   │   ├── joiValidation.js                ← Request validation
+│   │   ├── authenticate.js                 ← JWT verification middleware
+│   │   ├── joiValidation.js                ← Request body validation
 │   │   └── schema/
 │   │       ├── userLogin.js
 │   │       └── userRegistration.js
 │   ├── model/
-│   │   ├── registerTables.js
-│   │   ├── user/user.table.js
+│   │   ├── registerTables.js               ← Register all Mongoose models
+│   │   ├── user/user.table.js              ← User model (supports local + Google auth)
 │   │   ├── aiFeedback/aiFeedback.table.js
-│   │   ├── authToken/authToken.table.js
+│   │   ├── authToken/authToken.table.js    ← JWT blacklist
 │   │   └── ...other models
 │   └── routes/
 │       ├── routes.js                       ← Route registration
-│       ├── user/userRoute.js               ← Auth routes
-│       └── ai/aiFeedbackRoute.js           ← AI feedback route
+│       ├── user/userRoute.js               ← Auth routes (register, login, logout)
+│       ├── auth/googleAuthRoute.js         ← Google OAuth routes
+│       └── ai/aiFeedbackRoute.js           ← AI feedback route (protected)
 └── frontend/
-    └── index.html                          ← Single-page application
+    └── index.html                          ← Single-page application (5 pages)
 ```
 
 ---
@@ -93,6 +99,7 @@ CVCraft-AI/
 - Node.js v18+
 - MongoDB running locally or MongoDB Atlas
 - Google Gemini API key — [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
+- Google OAuth credentials — [console.cloud.google.com](https://console.cloud.google.com)
 
 ### 1. Clone the repository
 
@@ -114,7 +121,7 @@ npm install
 cp .env.example .env
 ```
 
-Open `.env` and fill in your values — see [Environment Variables](#environment-variables).
+Open `.env` and fill in all values — see [Environment Variables](#environment-variables).
 
 ### 4. Start the backend
 
@@ -155,12 +162,21 @@ MONGO_URI=mongodb://localhost:27017/cv_builder
 # Authentication
 JWT_SECRET=your_jwt_secret_here
 
+# Google OAuth
+# Get from: console.cloud.google.com → APIs & Services → Credentials
+GOOGLE_CLIENT_ID=your_google_client_id_here
+GOOGLE_CLIENT_SECRET=your_google_client_secret_here
+GOOGLE_CALLBACK_URL=http://localhost:3000/auth/google/callback
+
 # AI — Gemini 2.5 Flash
 # Get a free key at: https://aistudio.google.com/apikey
 GEMINI_API_KEY=your_gemini_api_key_here
 
 # Server
 PORT=3000
+
+# CORS — comma-separated list of allowed frontend origins
+ALLOWED_ORIGINS=http://localhost:4000
 ```
 
 > ⚠️ Never commit `.env` to Git. Make sure `.gitignore` includes `.env`.
@@ -178,6 +194,8 @@ Base URL: `http://localhost:3000`
 | POST | `/UserRegister` | Register a new user | No |
 | POST | `/UserLogin` | Login and receive JWT token | No |
 | POST | `/UserLogout` | Logout and invalidate token | Yes |
+| GET | `/auth/google` | Redirect to Google sign-in | No |
+| GET | `/auth/google/callback` | Google OAuth callback | No |
 
 #### Register
 ```bash
@@ -193,15 +211,19 @@ curl -X POST http://localhost:3000/UserLogin \
   -d '{"email":"john@example.com","password":"password123"}'
 ```
 
+#### Google Sign-In
+Open in browser: `http://localhost:3000/auth/google`
+
 ### AI Feedback
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
-| POST | `/ai/feedback` | Analyze a resume PDF with Gemini 2.5 Flash | No |
+| POST | `/ai/feedback` | Analyze a resume PDF with Gemini 2.5 Flash | Yes |
 
 #### Analyze Resume
 ```bash
 curl -X POST http://localhost:3000/ai/feedback \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -F "resume=@/path/to/resume.pdf"
 ```
 
@@ -209,9 +231,7 @@ curl -X POST http://localhost:3000/ai/feedback \
 ```json
 {
   "success": true,
-  "meta": {
-    "filename": "resume.pdf"
-  },
+  "meta": { "filename": "resume.pdf" },
   "feedback": {
     "scores": {
       "content": 70,
@@ -262,6 +282,8 @@ The AI Review page allows users to:
    - Keyword chips — found (green) vs missing (red)
    - Section presence checklist
 
+> The AI Review page requires the user to be logged in. Unauthenticated requests return `401`.
+
 ### Scoring Rubric
 
 | Score | Weight | Measures |
@@ -273,16 +295,52 @@ The AI Review page allows users to:
 
 ---
 
+## Google OAuth Flow
+
+```
+User clicks "Sign in with Google"
+        ↓
+GET /auth/google  →  redirects to Google consent screen
+        ↓
+User approves  →  Google redirects to GET /auth/google/callback
+        ↓
+Backend finds or creates user in MongoDB
+        ↓
+JWT issued  →  frontend redirected with token in URL params
+        ↓
+Frontend saves token to localStorage  →  user lands on dashboard
+```
+
+- If the email already exists as a local account, the Google ID is linked to it
+- Google users do not need a password
+- Same JWT format as local login — all protected routes work identically
+
+---
+
+## Security
+
+| Measure | Implementation |
+|---------|---------------|
+| Password hashing | bcrypt (salt rounds: 10) |
+| JWT authentication | 1-day expiry, blacklisted on logout |
+| Google OAuth | passport-google-oauth20, no password stored |
+| Rate limiting | 100 req/15min globally, 10 req/15min on `/ai/` |
+| CORS | Restricted to `ALLOWED_ORIGINS` in `.env` |
+| Error handling | Internal errors logged server-side only, safe messages returned to client |
+
+---
+
 ## User Stories
 
 | ID | Story | Status |
 |----|-------|--------|
 | US1 | As a user, I can register a new account | ✅ Done |
-| US2 | As a user, I can log in to my account | ✅ Done |
+| US2 | As a user, I can log in with email and password | ✅ Done |
 | US3 | As a user, I can log out | ✅ Done |
-| US4 | As a user, I can upload my resume and get AI feedback | ✅ Done |
-| US5 | As a user, I can see content, structure, ATS and overall scores | ✅ Done |
-| US6 | As a user, I can see actionable suggestions to improve my resume | ✅ Done |
+| US4 | As a user, I can sign in with Google | ✅ Done |
+| US5 | As a user, I can upload my resume and get AI feedback | ✅ Done |
+| US6 | As a user, I can see content, structure, ATS and overall scores | ✅ Done |
+| US7 | As a user, I can see actionable suggestions to improve my resume | ✅ Done |
 
 ---
 
@@ -291,12 +349,15 @@ The AI Review page allows users to:
 | Problem | Fix |
 |---------|-----|
 | `MongoDB connected` not showing | Make sure MongoDB is running: `mongod` |
-| `GEMINI_API_KEY` not found | Check `.env` — make sure the key is not commented out with `#` |
-| CORS error in browser | Make sure `app.use(cors())` is in `app.js` with no origin restriction |
-| Frontend can't reach backend | Backend must be on port 3000; run frontend on a different port e.g. 4000 |
-| `Cannot GET /` | Normal — no root route. Use `/UserRegister`, `/UserLogin`, `/ai/feedback` |
+| `GEMINI_API_KEY` not found | Check `.env` — key must not be commented out with `#` |
+| `passport` not found | Run `npm install passport passport-google-oauth20` |
+| `express-rate-limit` not found | Run `npm install express-rate-limit` |
+| CORS error in browser | Check `ALLOWED_ORIGINS` in `.env` matches your frontend URL |
+| Google sign-in redirect fails | Check `GOOGLE_CALLBACK_URL` matches the redirect URI in Google Cloud Console |
+| Frontend can't reach backend | Backend on port 3000, frontend on port 4000 |
+| AI analysis returns 401 | You must be logged in — click Sign in first |
 | AI analysis timeout | Gemini 2.5 Flash may take 15–30s — wait it out |
-| PDF not analysed | Re-export the PDF via Chrome → Print → Save as PDF and try again |
+| PDF not analysed | Re-export via Chrome → Print → Save as PDF |
 
 ---
 
@@ -304,5 +365,6 @@ The AI Review page allows users to:
 
 - GitHub: [github.com/M-NOUMAN-QAISER/CVCraft-AI](https://github.com/M-NOUMAN-QAISER/CVCraft-AI)
 - Gemini API: [aistudio.google.com](https://aistudio.google.com)
+- Google Cloud Console: [console.cloud.google.com](https://console.cloud.google.com)
 - Node.js: [nodejs.org](https://nodejs.org)
 - MongoDB: [mongodb.com](https://mongodb.com)
