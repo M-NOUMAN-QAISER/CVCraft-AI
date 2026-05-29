@@ -1,0 +1,35 @@
+{
+  "name": "cv_builder",
+  "version": "1.0.0",
+  "main": "app.js",
+  "type": "module",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node --watch app.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Vipul706/SIT725_CV_Builder.git"
+  },
+  "author": "Vipul Singh",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Vipul706/SIT725_CV_Builder/issues"
+  },
+  "homepage": "https://github.com/Vipul706/SIT725_CV_Builder#readme",
+  "description": "",
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "ejs": "^5.0.2",
+    "express": "^5.2.1",
+    "joi": "^18.1.2",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.6.1",
+    "multer": "^2.1.1",
+    "pdf-parse": "^2.4.5",
+    "pdfjs-dist": "^5.7.284"
+  }
+}
